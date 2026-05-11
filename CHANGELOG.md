@@ -1,3 +1,17 @@
+Version 3.1.2
+===========
+
+Fixes
+-----------
+* Route action-parameter resolution through the safe `InputBag` accessor based on the
+  *stored value's* type, not the declared parameter type. Symfony 7.3+ tightened
+  `InputBag::get()` to reject non-scalar values; the previous 3.1.1 fix only handled
+  parameters explicitly typed `array`. Untyped or scalar-typed parameters receiving
+  array input (e.g., `?ids[]=1&ids[]=2`) still threw `BadRequestException`. The
+  resolver now peeks at `$bag->all()[$name]` and dispatches to `->all($name)` for
+  array values, `->get($name)` for scalars — making `array $foo`, `string $foo`,
+  and untyped `$foo` behave equivalently with array request inputs.
+
 Version 3.1.1
 ===========
 

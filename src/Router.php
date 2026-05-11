@@ -12,6 +12,7 @@ use Croute\Event\RequestEvent;
 use Croute\Event\RouterEvent;
 use Psr\Container\ContainerInterface;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
@@ -254,9 +255,7 @@ class Router
         $params = [];
         foreach ($method->getParameters() as $parameter) {
             $paramName = $parameter->getName();
-            $type = $parameter->getType();
-            $isArray = $type instanceof \ReflectionNamedType && $type->getName() === 'array';
-            $value = $this->getParameterValue($request, $paramName, $isArray);
+            $value = $this->getParameterValue($request, $paramName);
             if ($value === null) {
                 if ($parameter->isOptional()) {
                     $value = $parameter->getDefaultValue();
@@ -295,21 +294,33 @@ class Router
     /**
      * Resolves an action parameter value from attributes, query, or request bags.
      *
-     * For array-typed parameters, uses InputBag::all() instead of InputBag::get()
-     * because Symfony 7.3+ tightened InputBag::get() to reject non-scalar values
-     * — passing an `array $foo` action parameter would otherwise throw a
-     * BadRequestException.
+     * Symfony 7.3+ tightened InputBag::get() to reject non-scalar values, so any
+     * action receiving an array-valued input via ->get() throws BadRequestException.
+     * We inspect the raw stored value type and route through the safe accessor —
+     * ->all($name) for array values, ->get($name) for scalars — regardless of the
+     * action parameter's declared type. This handles array $foo, string $foo, and
+     * untyped $foo signatures equivalently.
      */
-    protected function getParameterValue(Request $request, string $name, bool $isArray): mixed
+    protected function getParameterValue(Request $request, string $name): mixed
     {
-        if ($isArray) {
-            return $request->attributes->get($name)
-                ?? ($request->query->has($name) ? $request->query->all($name) : null)
-                ?? ($request->request->has($name) ? $request->request->all($name) : null);
+        $value = $request->attributes->get($name);
+        if ($value !== null) {
+            return $value;
         }
-        return $request->attributes->get($name)
-            ?? $request->query->get($name)
-            ?? $request->request->get($name);
+        $value = $this->readFromInputBag($request->query, $name);
+        if ($value !== null) {
+            return $value;
+        }
+        return $this->readFromInputBag($request->request, $name);
+    }
+
+    private function readFromInputBag(InputBag $bag, string $name): mixed
+    {
+        if (!$bag->has($name)) {
+            return null;
+        }
+        $raw = $bag->all()[$name] ?? null;
+        return is_array($raw) ? $bag->all($name) : $bag->get($name);
     }
 
     /**
