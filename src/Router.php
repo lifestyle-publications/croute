@@ -254,9 +254,9 @@ class Router
         $params = [];
         foreach ($method->getParameters() as $parameter) {
             $paramName = $parameter->getName();
-            $value = $request->attributes->get($paramName)
-                ?? $request->query->get($paramName)
-                ?? $request->request->get($paramName);
+            $type = $parameter->getType();
+            $isArray = $type instanceof \ReflectionNamedType && $type->getName() === 'array';
+            $value = $this->getParameterValue($request, $paramName, $isArray);
             if ($value === null) {
                 if ($parameter->isOptional()) {
                     $value = $parameter->getDefaultValue();
@@ -290,6 +290,26 @@ class Router
         $this->dispatchEvent('router.after_action', $afterEvent);
 
         return $afterEvent->getResponse();
+    }
+
+    /**
+     * Resolves an action parameter value from attributes, query, or request bags.
+     *
+     * For array-typed parameters, uses InputBag::all() instead of InputBag::get()
+     * because Symfony 7.3+ tightened InputBag::get() to reject non-scalar values
+     * — passing an `array $foo` action parameter would otherwise throw a
+     * BadRequestException.
+     */
+    protected function getParameterValue(Request $request, string $name, bool $isArray): mixed
+    {
+        if ($isArray) {
+            return $request->attributes->get($name)
+                ?? ($request->query->has($name) ? $request->query->all($name) : null)
+                ?? ($request->request->has($name) ? $request->request->all($name) : null);
+        }
+        return $request->attributes->get($name)
+            ?? $request->query->get($name)
+            ?? $request->request->get($name);
     }
 
     /**

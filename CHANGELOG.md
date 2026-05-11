@@ -1,3 +1,14 @@
+Version 3.1.1
+===========
+
+Fixes
+-----------
+* Resolve array-typed action parameters via `InputBag::all()` instead of `InputBag::get()`.
+  Symfony 7.3 tightened `InputBag::get()` to reject non-scalar values, which made any
+  action signature with `array $foo` throw `BadRequestException` at the parameter-resolution
+  step. Array-typed parameters now read the bag directly via `->all($name)`; scalar
+  parameters continue to use `->get($name)` unchanged.
+
 Version 3.1.0
 ===========
 
